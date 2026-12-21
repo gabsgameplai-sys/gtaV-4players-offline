@@ -795,7 +795,8 @@ public partial class Main : Script
 		ClearExtraPlayerState();
 		p2ControllerInstanceGuid = Guid.Empty;
 		p1ControllerInstanceGuid = Guid.Empty;
-		SetXInputBlockSlot(-1);
+		currentXInputBlockedSlot = -1;
+		WriteXInputBlockMask(0);
 		if (pXInputSharedMem != IntPtr.Zero)
 		{
 			UnmapViewOfFile(pXInputSharedMem);
@@ -884,55 +885,56 @@ public partial class Main : Script
 
 	private void InitXInputBlockMemory()
 	{
+		// Tenta abrir o SHM criado pelo XInputBlock4P (104 bytes). Se nao existir, cria.
 		hXInputMapFile = OpenFileMapping(983071u, inherit: false, "GTAXInputBlock");
 		if (hXInputMapFile == IntPtr.Zero)
 		{
-			hXInputMapFile = CreateFileMapping(INVALID_HANDLE_VALUE, IntPtr.Zero, 4u, 0u, XINPUT_SHM_SIZE, "GTAXInputBlock");
+			hXInputMapFile = CreateFileMapping(INVALID_HANDLE_VALUE, IntPtr.Zero, 4u, 0u, 104u, "GTAXInputBlock");
 		}
 		if (hXInputMapFile == IntPtr.Zero)
 		{
 			UI.Notify("XInputBlock: failed to create shared memory");
 			return;
 		}
-		pXInputSharedMem = MapViewOfFile(hXInputMapFile, 983071u, 0u, 0u, XINPUT_SHM_SIZE);
+		pXInputSharedMem = MapViewOfFile(hXInputMapFile, 983071u, 0u, 0u, 104u);
 		if (pXInputSharedMem == IntPtr.Zero)
 		{
 			UI.Notify("XInputBlock: failed to map view");
 		}
 		else
 		{
-			WriteXInputBlockState(-1);
+			WriteXInputBlockMask(0);
 		}
 	}
 
+	// Protocolo v3 (XInputBlock4P): +8 = bitmap de slots bloqueados (bit0=slot0 ... bit3=slot3)
+	private void WriteXInputBlockMask(int mask)
+	{
+		if (pXInputSharedMem == IntPtr.Zero) return;
+		mask &= 0xF;
+		xinputHeartbeat++;
+		IntPtr seqPtr = pXInputSharedMem + 16;
+		IntPtr magicPtr = pXInputSharedMem + 0;
+		IntPtr verPtr = pXInputSharedMem + 4;
+		IntPtr maskPtr = pXInputSharedMem + 8;
+		IntPtr hbPtr = pXInputSharedMem + 12;
+		IntPtr playersPtr = pXInputSharedMem + 20;
+		int seq = 0;
+		try { seq = Marshal.ReadInt32(seqPtr); } catch { seq = 0; }
+		Marshal.WriteInt32(seqPtr, seq + 1);
+		Marshal.WriteInt32(magicPtr, 1480739915); // KLBX
+		Marshal.WriteInt32(verPtr, 3); // v3 bitmap protocol (requires XInputBlock4P.asi)
+		Marshal.WriteInt32(maskPtr, mask);
+		Marshal.WriteInt32(hbPtr, (int)xinputHeartbeat);
+		try { Marshal.WriteInt32(playersPtr, numPlayers); } catch { }
+		Marshal.WriteInt32(seqPtr, seq + 2);
+	}
+
+	// Compat antiga (1 slot).
 	private void WriteXInputBlockState(int slot)
 	{
-		if (!(pXInputSharedMem == IntPtr.Zero))
-		{
-			xinputHeartbeat++;
-			IntPtr ptr = pXInputSharedMem + 16;
-			IntPtr ptr2 = pXInputSharedMem + 0;
-			IntPtr ptr3 = pXInputSharedMem + 4;
-			IntPtr ptr4 = pXInputSharedMem + 8;
-			IntPtr ptr5 = pXInputSharedMem + 12;
-			int num = Marshal.ReadInt32(ptr);
-			Marshal.WriteInt32(ptr, num + 1);
-			Marshal.WriteInt32(ptr2, 1480739915);
-			Marshal.WriteInt32(ptr3, 2);
-			Marshal.WriteInt32(ptr4, slot);
-			Marshal.WriteInt32(ptr5, (int)xinputHeartbeat);
-			Marshal.WriteInt32(ptr, num + 2);
-		}
-	}
-
-	private void SetXInputBlockSlot(int slot)
-	{
-		currentXInputBlockedSlot = slot;
-		WriteXInputBlockState(slot);
-		if (slot < 0)
-		{
-			UI.Notify("XInput blocking disabled");
-		}
+		if (slot < 0 || slot > 3) { WriteXInputBlockMask(0); return; }
+		WriteXInputBlockMask(1 << slot);
 	}
 
 	private List<int> GetConnectedXInputSlots()
@@ -954,9 +956,64 @@ public partial class Main : Script
 		return list;
 	}
 
-	// Bloqueia o slot escolhido para o P2 (o GTA nao deve controlar o P1 com ele).
-	// Os slots extras (P3/P4) ficam livres e sao lidos diretamente via XInputGetState.
-	private int manualP2XInputSlot = -999; // -999 = auto
+	// Bloqueio XInput para 3-4 players.
+	// Com XInputBlock4P (v3) usamos BITMAP (+8): bloqueia P2/P3/P4 e deixa P1 livre.
+	// Com XInputBlock.asi antigo (v2, 1 slot) caimos em fallback: bloqueia so P2.
+	private int manualP2XInputSlot = -999; // -999 = auto (P2)
+	private int[] manualExtraXInputSlots = new int[MAX_EXTRA] { -999, -999 }; // P3,P4 (-999 auto)
+
+	private int ComputeExtraXInputSlot(int extraIndex, List<int> connected, int p2Slot)
+	{
+		if (extraIndex < 0 || extraIndex >= MAX_EXTRA) return -1;
+		int manual = manualExtraXInputSlots[extraIndex];
+		if (manual >= -1 && manual <= 3) return manual;
+		HashSet<int> used = new HashSet<int>();
+		used.Add(0); // P1
+		if (p2Slot >= 0) used.Add(p2Slot);
+		for (int i = 0; i < MAX_EXTRA; i++)
+		{
+			if (i == extraIndex) continue;
+			int m = manualExtraXInputSlots[i];
+			if (m >= 0 && m <= 3) used.Add(m);
+		}
+		int preferred = (extraIndex == 0) ? 2 : 3;
+		if (connected.Contains(preferred) && !used.Contains(preferred)) return preferred;
+		foreach (int s in connected)
+		{
+			if (!used.Contains(s)) return s;
+		}
+		return -1;
+	}
+
+	private int GetDesiredXInputBlockMask(List<int> connected, out int p2Slot, out int p3Slot, out int p4Slot)
+	{
+		p2Slot = -1; p3Slot = -1; p4Slot = -1;
+		if (connected == null || connected.Count == 0) return 0;
+
+		if (manualP2XInputSlot >= -1 && manualP2XInputSlot <= 3)
+			p2Slot = manualP2XInputSlot;
+		else
+			p2Slot = connected.Contains(1) ? 1 : (connected.Count >= 2 ? connected[1] : connected[0]);
+
+		p3Slot = (numPlayers >= 3) ? ComputeExtraXInputSlot(0, connected, p2Slot) : -1;
+		p4Slot = (numPlayers >= 4) ? ComputeExtraXInputSlot(1, connected, p2Slot) : -1;
+
+		if (p4Slot >= 0 && p4Slot == p3Slot)
+		{
+			p4Slot = -1;
+			foreach (int s in connected)
+			{
+				if (s != 0 && s != p2Slot && s != p3Slot) { p4Slot = s; break; }
+			}
+		}
+
+		int mask = 0;
+		if (p2Slot >= 0 && p2Slot <= 3) mask |= (1 << p2Slot);
+		if (p3Slot >= 0 && p3Slot <= 3) mask |= (1 << p3Slot);
+		if (p4Slot >= 0 && p4Slot <= 3) mask |= (1 << p4Slot);
+		return mask & 0xF;
+	}
+
 	private bool TryAutoDetectAndBlockP2Slot()
 	{
 		List<int> connectedXInputSlots = GetConnectedXInputSlots();
@@ -965,19 +1022,12 @@ public partial class Main : Script
 			UI.Notify("Auto-detect: no XInput controller found.");
 			return false;
 		}
-		int p2Slot;
-		if (manualP2XInputSlot >= -1 && manualP2XInputSlot <= 3)
-		{
-			p2Slot = manualP2XInputSlot;
-		}
-		else
-		{
-			// Padrao: P1 fica no slot 0 (controle 1), P2 usa slot 1 (controle 2)
-			p2Slot = connectedXInputSlots.Contains(1) ? 1 : (connectedXInputSlots.Count >= 2 ? connectedXInputSlots[1] : connectedXInputSlots[0]);
-		}
+		int p2Slot, p3Slot, p4Slot;
+		int mask = GetDesiredXInputBlockMask(connectedXInputSlots, out p2Slot, out p3Slot, out p4Slot);
 		p2GamepadSlot = p2Slot;
-		SetXInputBlockSlot(p2Slot);
-		UI.Notify("~b~XInput slots:~s~ " + string.Join(",", connectedXInputSlots) + " | ~y~P2 slot bloqueado=" + p2Slot + "~s~ (P1 deve ficar no slot 0)");
+		currentXInputBlockedSlot = mask; // bitmap v3 (ou 1 bit no fallback)
+		WriteXInputBlockMask(mask);
+		UI.Notify("~b~XInput:~s~ " + string.Join(",", connectedXInputSlots) + " | ~y~Bloq P2=" + p2Slot + (numPlayers >= 3 ? " P3=" + p3Slot : "") + (numPlayers >= 4 ? " P4=" + p4Slot : "") + "~s~");
 		return true;
 	}
 
@@ -993,7 +1043,39 @@ public partial class Main : Script
 		int idx = slots.IndexOf(cur);
 		manualP2XInputSlot = slots[(idx + 1 + slots.Count) % slots.Count];
 		TryAutoDetectAndBlockP2Slot();
-		UI.Notify("~g~Slot P2 trocado para " + manualP2XInputSlot + ". Teste os controles.");
+		UI.Notify("~g~Slot P2 trocado para " + manualP2XInputSlot + ".");
+	}
+
+	private void SwapP3XInputBlockedSlot()
+	{
+		List<int> slots = GetConnectedXInputSlots();
+		if (slots.Count < 3 || numPlayers < 3)
+		{
+			UI.Notify("~y~Precisa de 3 controles XInput e NumPlayers>=3.");
+			return;
+		}
+		int cur = manualExtraXInputSlots[0];
+		if (cur < 0 || cur > 3) cur = -1;
+		int idx = slots.IndexOf(cur);
+		manualExtraXInputSlots[0] = slots[(idx + 1 + slots.Count) % slots.Count];
+		TryAutoDetectAndBlockP2Slot();
+		UI.Notify("~g~Slot P3 trocado para " + manualExtraXInputSlots[0] + ".");
+	}
+
+	private void SwapP4XInputBlockedSlot()
+	{
+		List<int> slots = GetConnectedXInputSlots();
+		if (slots.Count < 4 || numPlayers < 4)
+		{
+			UI.Notify("~y~Precisa de 4 controles XInput e NumPlayers=4.");
+			return;
+		}
+		int cur = manualExtraXInputSlots[1];
+		if (cur < 0 || cur > 3) cur = -1;
+		int idx = slots.IndexOf(cur);
+		manualExtraXInputSlots[1] = slots[(idx + 1 + slots.Count) % slots.Count];
+		TryAutoDetectAndBlockP2Slot();
+		UI.Notify("~g~Slot P4 trocado para " + manualExtraXInputSlots[1] + ".");
 	}
 
 	// Le o estado de um slot via XInputGetState (slots extras nao sao bloqueados).
@@ -1038,7 +1120,16 @@ public partial class Main : Script
 		CheckControllerConnection();
 		if (currentXInputBlockedSlot >= 0)
 		{
-			WriteXInputBlockState(currentXInputBlockedSlot);
+			// currentXInputBlockedSlot agora guarda mascara de bits (v3). Se valor for 0-3 legado, WriteXInputBlockState converte.
+			if (currentXInputBlockedSlot <= 3)
+				WriteXInputBlockState(currentXInputBlockedSlot);
+			else
+				WriteXInputBlockMask(currentXInputBlockedSlot);
+		}
+		else
+		{
+			// manter heartbeat/estado do protocolo atualizado
+			WriteXInputBlockMask(0);
 		}
 		if (isControllerConnected && controller != null && !controllerSelectionMenu.Visible)
 		{
@@ -1076,7 +1167,8 @@ public partial class Main : Script
 					}
 					controller = null;
 				}
-				SetXInputBlockSlot(-1);
+				currentXInputBlockedSlot = -1;
+				WriteXInputBlockMask(0);
 				UI.Notify("Controller Disconnected");
 			}
 		}
@@ -4413,10 +4505,14 @@ public partial class Main : Script
 		swapMenu.AddItem(rotateModelsItem);
 		UIMenuListItem keyboardTargetItem = new UIMenuListItem("Teclado controla", new List<object> { "P1", "P2", "P3" }, keyboardTargetPlayer - 1, "Qual jogador recebe os comandos U/H/Y/J do teclado");
 		swapMenu.AddItem(keyboardTargetItem);
-		UIMenuItem controlSchemeItem = new UIMenuItem("Aplicar controles: P1=Pad1+Teclado/Mouse, P2=Pad2, P3=Pad3", "Reatribui automaticamente os gamepads por ordem fisica (P1 fica no controle 1 e teclado/mouse).");
+		UIMenuItem controlSchemeItem = new UIMenuItem("Aplicar controles: P1=Pad1+Teclado/Mouse, P2=Pad2, P3=Pad3/P4", "Reatribui automaticamente os gamepads e recalcula bloqueio XInput (P2/P3/P4 bloqueados, P1 livre).");
 		swapMenu.AddItem(controlSchemeItem);
-		UIMenuItem swapXInputSlotItem = new UIMenuItem("Trocar slot XInput bloqueado do P2", "Se um controle mexe os dois players ou fica sem conexao, troque o slot bloqueado.");
+		UIMenuItem swapXInputSlotItem = new UIMenuItem("Trocar slot XInput bloqueado do P2", "Se P1/P2 conflitam, troque o slot bloqueado do P2.");
 		swapMenu.AddItem(swapXInputSlotItem);
+		UIMenuItem swapP3XInputSlotItem = new UIMenuItem("Trocar slot XInput bloqueado do P3", "Se P3 mexer P1 ou ficar sem conexao (3-4 players XInput), troque o slot do P3.");
+		swapMenu.AddItem(swapP3XInputSlotItem);
+		UIMenuItem swapP4XInputSlotItem = new UIMenuItem("Trocar slot XInput bloqueado do P4", "Se P4 mexer P1 ou ficar sem conexao (4 players XInput), troque o slot do P4.");
+		swapMenu.AddItem(swapP4XInputSlotItem);
 		modelTargetItem.OnListChanged += (UIMenuListItem sender, int idx) => { modelTargetPlayer = idx + 1; };
 		keyboardTargetItem.OnListChanged += (UIMenuListItem sender, int idx) =>
 		{
@@ -4442,14 +4538,26 @@ public partial class Main : Script
 			else if (item == controlSchemeItem)
 			{
 				manualP2XInputSlot = -999;
+				manualExtraXInputSlots[0] = -999;
+				manualExtraXInputSlots[1] = -999;
 				AutoAssignPlayerControllers();
 				TryAutoDetectAndBlockP2Slot();
 				AssignExtraGamepads();
-				UI.Notify("~g~Controles reaplicados (3 players). Se P1/P2 mexerem juntos, use 'Trocar slot XInput bloqueado do P2'.");
+				UI.Notify("~g~Controles reaplicados.~s~ P1 livre, P2/P3/P4 bloqueados no XInput (se usar XInputBlock4P).");
 			}
 			else if (item == swapXInputSlotItem)
 			{
 				SwapP2XInputBlockedSlot();
+				AssignExtraGamepads();
+			}
+			else if (item == swapP3XInputSlotItem)
+			{
+				SwapP3XInputBlockedSlot();
+				AssignExtraGamepads();
+			}
+			else if (item == swapP4XInputSlotItem)
+			{
+				SwapP4XInputBlockedSlot();
 				AssignExtraGamepads();
 			}
 		};

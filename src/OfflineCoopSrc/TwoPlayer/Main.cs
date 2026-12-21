@@ -4184,8 +4184,6 @@ public partial class Main : Script
 			// Evita PVP entre players ativar policia/wanted (usando API gerenciada + natives seguros)
 			try { Game.Player.IgnoredByPolice = true; } catch { }
 			try { Game.Player.WantedLevel = 0; } catch { }
-			Function.Call((Hash)0x9A987297ED8BD838, Game.Player.Handle, 0);     // SET_MAX_WANTED_LEVEL
-			Function.Call((Hash)0x240424E60E3B90D7, Game.Player.Handle, false); // SET_DISPATCH_COPS_FOR_PLAYER
 
 			// P2: respeita toggle PVP para dano entre P1/P2
 			if ((Entity)(object)spawnedPed != (Entity)null && ((Entity)spawnedPed).Exists())

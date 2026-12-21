@@ -5407,7 +5407,7 @@ public partial class Main : Script
 			int targetHealth = ((Entity)p1).Health;
 			if (targetHealth > targetMax) targetHealth = targetMax;
 
-			Function.Call(unchecked(unchecked((Hash)(-7832642785894574868L))), spawnedPed, targetMax); // SET_PED_MAX_HEALTH
+			// SET_PED_MAX_HEALTH native skipped (compat crash on this build)
 			if (((Entity)spawnedPed).MaxHealth != targetMax) ((Entity)spawnedPed).MaxHealth = targetMax;
 			if (((Entity)spawnedPed).Health != targetHealth) ((Entity)spawnedPed).Health = targetHealth;
 
@@ -5647,6 +5647,7 @@ public partial class Main : Script
 		}
 	}
 }
+
 
 
 

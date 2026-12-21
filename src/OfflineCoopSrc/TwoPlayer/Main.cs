@@ -989,12 +989,11 @@ public partial class Main : Script
 			UI.Notify("~y~Precisa de 2 controles XInput conectados para trocar.");
 			return;
 		}
-		int a = slots[0];
-		int b = slots[1];
 		int cur = (manualP2XInputSlot >= -1 && manualP2XInputSlot <= 3) ? manualP2XInputSlot : p2GamepadSlot;
-		manualP2XInputSlot = (cur == a) ? b : a;
+		int idx = slots.IndexOf(cur);
+		manualP2XInputSlot = slots[(idx + 1 + slots.Count) % slots.Count];
 		TryAutoDetectAndBlockP2Slot();
-		UI.Notify("~g~Slot P2 trocado. Teste os controles.");
+		UI.Notify("~g~Slot P2 trocado para " + manualP2XInputSlot + ". Teste os controles.");
 	}
 
 	// Le o estado de um slot via XInputGetState (slots extras nao sao bloqueados).
@@ -4442,13 +4441,16 @@ public partial class Main : Script
 			else if (item == rotateModelsItem) RotateCoopModels();
 			else if (item == controlSchemeItem)
 			{
+				manualP2XInputSlot = -999;
 				AutoAssignPlayerControllers();
+				TryAutoDetectAndBlockP2Slot();
 				AssignExtraGamepads();
-				UI.Notify("~g~Controles aplicados:~s~ P1=Pad1+Teclado/Mouse, P2=Pad2, P3=Pad3");
+				UI.Notify("~g~Controles reaplicados (3 players). Se P1/P2 mexerem juntos, use 'Trocar slot XInput bloqueado do P2'.");
 			}
 			else if (item == swapXInputSlotItem)
 			{
 				SwapP2XInputBlockedSlot();
+				AssignExtraGamepads();
 			}
 		};
 		swapMenu.RefreshIndex();

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>OfflineCoop</AssemblyName>
+    <GenerateAssemblyInfo>False</GenerateAssemblyInfo>
+    <UseWindowsForms>True</UseWindowsForms>
+    <TargetFramework>net48</TargetFramework>
+  </PropertyGroup>
+  <PropertyGroup>
+    <LangVersion>14.0</LangVersion>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+    <CheckForOverflowUnderflow>False</CheckForOverflowUnderflow>
+  </PropertyGroup>
+  <PropertyGroup />
+  <ItemGroup />
+  <ItemGroup>
+    <Reference Include="ScriptHookVDotNet2">
+      <HintPath>D:\steam\steamapps\common\Grand Theft Auto V\ScriptHookVDotNet2.dll</HintPath>
+    </Reference>
+    <Reference Include="SharpDX.DirectInput">
+      <HintPath>D:\steam\steamapps\common\Grand Theft Auto V\scripts\SharpDX.DirectInput.dll</HintPath>
+    </Reference>
+    <Reference Include="NativeUI">
+      <HintPath>D:\steam\steamapps\common\Grand Theft Auto V\scripts\NativeUI.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Core" />
+    <Reference Include="SharpDX">
+      <HintPath>D:\steam\steamapps\common\Grand Theft Auto V\scripts\SharpDX.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+</Project>

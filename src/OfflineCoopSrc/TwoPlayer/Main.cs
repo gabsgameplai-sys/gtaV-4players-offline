@@ -5411,9 +5411,11 @@ public partial class Main : Script
 			if (((Entity)spawnedPed).MaxHealth != targetMax) ((Entity)spawnedPed).MaxHealth = targetMax;
 			if (((Entity)spawnedPed).Health != targetHealth) ((Entity)spawnedPed).Health = targetHealth;
 
-			int p1Armor = Function.Call<int>((Hash)1342689244433950830L, p1);
-			int p2Armor = Function.Call<int>((Hash)1342689244433950830L, spawnedPed);
-			if (p2Armor != p1Armor) Function.Call((Hash)2665473775085124645L, spawnedPed, p1Armor);
+			int p1Armor = 0;
+			int p2Armor = 0;
+			try { p1Armor = p1.Armor; } catch { }
+			try { p2Armor = spawnedPed.Armor; } catch { }
+			if (p2Armor != p1Armor) { try { spawnedPed.Armor = p1Armor; } catch { } }
 		}
 		catch { }
 	}

@@ -497,9 +497,11 @@ public partial class Main
 			if (((Entity)ped).MaxHealth != targetMax) ((Entity)ped).MaxHealth = targetMax;
 			if (((Entity)ped).Health != targetHealth) ((Entity)ped).Health = targetHealth;
 
-			int p1Armor = Function.Call<int>((Hash)1342689244433950830L, p1);
-			int pedArmor = Function.Call<int>((Hash)1342689244433950830L, ped);
-			if (pedArmor != p1Armor) Function.Call((Hash)2665473775085124645L, ped, p1Armor);
+			int p1Armor = 0;
+			int pedArmor = 0;
+			try { p1Armor = p1.Armor; } catch { }
+			try { pedArmor = ped.Armor; } catch { }
+			if (pedArmor != p1Armor) { try { ped.Armor = p1Armor; } catch { } }
 		}
 		catch { }
 	}

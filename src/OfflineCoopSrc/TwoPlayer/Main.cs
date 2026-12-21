@@ -4168,129 +4168,7 @@ public partial class Main : Script
 
 	private void HandleAutoRespawns()
 	{
-		try
-		{
-			int now = Game.GameTime;
-
-			// P1
-			Ped p1 = Game.Player.Character;
-			if ((Entity)(object)p1 != (Entity)null && ((Entity)p1).Exists())
-			{
-				bool p1Arrested = false;
-				try { p1Arrested = Function.Call<bool>((Hash)0x388A47C51ABDAC8E, Game.Player.Handle, true); } catch { } // IS_PLAYER_BEING_ARRESTED
-				if (!p1Arrested)
-				{
-				}
-
-				if (((Entity)p1).IsDead)
-				{
-					p1ArrestTime = -1;
-					if (p1DeathTime < 0)
-					{
-						p1DeathTime = now;
-						UI.Notify("~r~P1 morreu~s~. Respawn em 10s...");
-					}
-					else if (now - p1DeathTime >= RESPAWN_DELAY_MS)
-					{
-						Vector3 pos = ((Entity)p1).Position;
-						Function.Call((Hash)0x71BC8E838B9C6035, ((Entity)p1).Handle); // RESURRECT_PED
-						((Entity)p1).Health = ((Entity)p1).MaxHealth;
-						Function.Call((Hash)0x06843DA7060A026B, ((Entity)p1).Handle, pos.X, pos.Y, pos.Z, false, false, false, true);
-						Function.Call((Hash)0xAAA34F8A7CB32098, ((Entity)p1).Handle);
-						Function.Call((Hash)0xEA16670E7BA4743C, Game.Player.Handle);
-						p1DeathTime = -1;
-						UI.Notify("~g~P1 respawnou");
-					}
-				}
-				else if (p1Arrested)
-				{
-					p1DeathTime = -1;
-					if (p1ArrestTime < 0)
-					{
-						p1ArrestTime = now;
-						UI.Notify("~y~P1 preso~s~. Respawn em 15s...");
-					}
-					else if (now - p1ArrestTime >= ARREST_RESPAWN_DELAY_MS)
-					{
-						Vector3 pos = ((Entity)p1).Position;
-						Function.Call((Hash)0xAAA34F8A7CB32098, ((Entity)p1).Handle);
-						Function.Call((Hash)0x06843DA7060A026B, ((Entity)p1).Handle, pos.X, pos.Y, pos.Z, false, false, false, true);
-						Function.Call((Hash)0xEA16670E7BA4743C, Game.Player.Handle);
-						Function.Call((Hash)0x39FF19C64EF7DA5B, Game.Player.Handle, 0, false);
-						Function.Call((Hash)0x340A36A700E99699, Game.Player.Handle, 0, false);
-						try { ((Entity)p1).Health = ((Entity)p1).MaxHealth; } catch { }
-						p1ArrestTime = -1;
-						UI.Notify("~g~P1 respawnou (prisao)");
-					}
-				}
-				else
-				{
-					p1DeathTime = -1;
-					p1ArrestTime = -1;
-				}
-			}
-
-			// P2
-			if ((Entity)(object)spawnedPed != (Entity)null && ((Entity)spawnedPed).Exists())
-			{
-				bool p2Arrested = false;
-				// P2 e ped comum (nao player index): evitar natives de prisao que podem crashar.
-				if (((Entity)spawnedPed).IsDead)
-				{
-					p2ArrestTime = -1;
-					if (p2DeathTime < 0)
-					{
-						p2DeathTime = now;
-						UI.Notify("~r~P2 morreu~s~. Respawn em 10s...");
-					}
-					else if (now - p2DeathTime >= RESPAWN_DELAY_MS)
-					{
-						Vector3 pos = ((Entity)spawnedPed).Position;
-						Function.Call((Hash)0x71BC8E838B9C6035, ((Entity)spawnedPed).Handle);
-						((Entity)spawnedPed).Health = ((Entity)spawnedPed).MaxHealth;
-						Function.Call((Hash)0x06843DA7060A026B, ((Entity)spawnedPed).Handle, pos.X, pos.Y, pos.Z, false, false, false, true);
-						Function.Call((Hash)0xAAA34F8A7CB32098, ((Entity)spawnedPed).Handle);
-						spawnedPed.BlockPermanentEvents = true;
-						try { spawnedPed.Weapons.Give((WeaponHash)453432689, 250, true, true); } catch { }
-						SyncP2VitalsWithP1();
-						UpdatePedBlip();
-						p2DeathTime = -1;
-						UI.Notify("~g~P2 respawnou");
-					}
-				}
-				else if (p2Arrested)
-				{
-					p2DeathTime = -1;
-					if (p2ArrestTime < 0)
-					{
-						p2ArrestTime = now;
-						UI.Notify("~y~P2 preso~s~. Respawn em 15s...");
-					}
-					else if (now - p2ArrestTime >= ARREST_RESPAWN_DELAY_MS)
-					{
-						Vector3 pos = ((Entity)spawnedPed).Position;
-						Function.Call((Hash)0xAAA34F8A7CB32098, ((Entity)spawnedPed).Handle);
-						Function.Call((Hash)0x06843DA7060A026B, ((Entity)spawnedPed).Handle, pos.X, pos.Y, pos.Z, false, false, false, true);
-						try { ((Entity)spawnedPed).Health = ((Entity)spawnedPed).MaxHealth; } catch { }
-						spawnedPed.BlockPermanentEvents = true;
-						SyncP2VitalsWithP1();
-						p2ArrestTime = -1;
-						UI.Notify("~g~P2 respawnou (prisao)");
-					}
-				}
-				else
-				{
-					p2DeathTime = -1;
-					p2ArrestTime = -1;
-				}
-			}
-			else
-			{
-				p2DeathTime = -1;
-				p2ArrestTime = -1;
-			}
-		}
-		catch { }
+		// Hotfix: desativado temporariamente (evitar crash por native invalida).
 	}
 
 	private void ApplyCoopRelationsAndPoliceSafety()
@@ -4303,19 +4181,17 @@ public partial class Main : Script
 			bool coopActive = ((Entity)(object)spawnedPed != (Entity)null && ((Entity)spawnedPed).Exists()) || (extraExists != null && ((extraExists.Length > 0 && extraExists[0]) || (extraExists.Length > 1 && extraExists[1])));
 			if (!coopActive) return;
 
-			// Evita que PVP/tiros entre players ativem policia/wanted durante coop
-			Function.Call((Hash)0x340E61DE7F471565, Game.Player.Handle, true);  // SET_POLICE_IGNORE_PLAYER
-			Function.Call((Hash)0x240424E60E3B90D7, Game.Player.Handle, false); // SET_DISPATCH_COPS_FOR_PLAYER
+			// Evita PVP entre players ativar policia/wanted (usando API gerenciada + natives seguros)
+			try { Game.Player.IgnoredByPolice = true; } catch { }
+			try { Game.Player.WantedLevel = 0; } catch { }
 			Function.Call((Hash)0x9A987297ED8BD838, Game.Player.Handle, 0);     // SET_MAX_WANTED_LEVEL
-			Function.Call((Hash)0x39FF19C64EF7DA5B, Game.Player.Handle, 0, false); // SET_PLAYER_WANTED_LEVEL
-			Function.Call((Hash)0x340A36A700E99699, Game.Player.Handle, 0, false); // SET_PLAYER_WANTED_LEVEL_NOW
-			Function.Call((Hash)0xEA16670E7BA4743C, Game.Player.Handle);        // CLEAR_PLAYER_WANTED_LEVEL
+			Function.Call((Hash)0x240424E60E3B90D7, Game.Player.Handle, false); // SET_DISPATCH_COPS_FOR_PLAYER
 
-			// P2: respeita toggle PVP para dano entre P1/P2, mas sem wanted/policia
+			// P2: respeita toggle PVP para dano entre P1/P2
 			if ((Entity)(object)spawnedPed != (Entity)null && ((Entity)spawnedPed).Exists())
 			{
 				int p2Group = Function.Call<int>((Hash)9060627034653941508L, spawnedPed);
-				int rel = isPlayerEnemy ? 5 : 1; // 5=hate (PVP), 1=respect (coop)
+				int rel = isPlayerEnemy ? 5 : 1;
 				Function.Call(unchecked(unchecked((Hash)(-4673070063755315283L))), rel, p2Group, p1Group);
 				Function.Call(unchecked(unchecked((Hash)(-4673070063755315283L))), rel, p1Group, p2Group);
 			}
@@ -5771,6 +5647,8 @@ public partial class Main : Script
 		}
 	}
 }
+
+
 
 
 

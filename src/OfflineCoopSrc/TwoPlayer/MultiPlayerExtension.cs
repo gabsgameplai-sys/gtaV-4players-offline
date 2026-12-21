@@ -506,80 +506,7 @@ public partial class Main
 
 	private void HandleExtraAutoRespawns()
 	{
-		try
-		{
-			if (numPlayers <= 2) return;
-			int now = Game.GameTime;
-			Ped p1 = Game.Player.Character;
-			for (int i = 0; i < numPlayers - 2; i++)
-			{
-				if (!extraExists[i] || extraPeds[i] == null || !extraPeds[i].Exists())
-				{
-					extraDeathTimes[i] = -1;
-					extraArrestTimes[i] = -1;
-					continue;
-				}
-
-				Ped ped = extraPeds[i];
-				bool arrested = false;
-				// P3/P4 sao peds (nao player index): evitar native de prisao invalida/crash.
-				if (((Entity)ped).IsDead)
-				{
-					extraArrestTimes[i] = -1;
-					if (extraDeathTimes[i] < 0)
-					{
-						extraDeathTimes[i] = now;
-						UI.Notify("~r~P" + (i + 3) + " morreu~s~. Respawn em 10s...");
-					}
-					else if (now - extraDeathTimes[i] >= EXTRA_RESPAWN_DELAY_MS)
-					{
-						Vector3 respawnPos = ((Entity)ped).Position;
-						if ((Entity)(object)p1 != (Entity)null && ((Entity)p1).Exists())
-						{
-							respawnPos = ((Entity)p1).Position + new Vector3((i + 1) * 1.5f, (i + 1) * 1.0f, 0f);
-						}
-						Function.Call((Hash)0x71BC8E838B9C6035, ((Entity)ped).Handle); // RESURRECT_PED
-						((Entity)ped).Health = Math.Max(((Entity)ped).MaxHealth, 200);
-						Function.Call((Hash)0x06843DA7060A026B, ((Entity)ped).Handle, respawnPos.X, respawnPos.Y, respawnPos.Z, false, false, false, true);
-						Function.Call((Hash)0xAAA34F8A7CB32098, ((Entity)ped).Handle);
-						SetupExtraPed(i);
-						EnsureExtraBlip(i);
-						extraDeathTimes[i] = -1;
-						UI.Notify("~g~P" + (i + 3) + " respawnou");
-					}
-				}
-				else if (arrested)
-				{
-					extraDeathTimes[i] = -1;
-					if (extraArrestTimes[i] < 0)
-					{
-						extraArrestTimes[i] = now;
-						UI.Notify("~y~P" + (i + 3) + " preso~s~. Respawn em 15s...");
-					}
-					else if (now - extraArrestTimes[i] >= EXTRA_ARREST_RESPAWN_DELAY_MS)
-					{
-						Vector3 respawnPos = ((Entity)ped).Position;
-						if ((Entity)(object)p1 != (Entity)null && ((Entity)p1).Exists())
-						{
-							respawnPos = ((Entity)p1).Position + new Vector3((i + 1) * 1.5f, (i + 1) * 1.0f, 0f);
-						}
-						Function.Call((Hash)0xAAA34F8A7CB32098, ((Entity)ped).Handle);
-						Function.Call((Hash)0x06843DA7060A026B, ((Entity)ped).Handle, respawnPos.X, respawnPos.Y, respawnPos.Z, false, false, false, true);
-						try { ((Entity)ped).Health = Math.Max(((Entity)ped).MaxHealth, 200); } catch { }
-						SetupExtraPed(i);
-						EnsureExtraBlip(i);
-						extraArrestTimes[i] = -1;
-						UI.Notify("~g~P" + (i + 3) + " respawnou (prisao)");
-					}
-				}
-				else
-				{
-					extraDeathTimes[i] = -1;
-					extraArrestTimes[i] = -1;
-				}
-			}
-		}
-		catch { }
+		// Hotfix: desativado temporariamente (evitar crash por native invalida).
 	}
 
 	private void UpdateExtraPlayers()
@@ -955,3 +882,4 @@ public partial class Main
 		};
 	}
 }
+

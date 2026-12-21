@@ -956,6 +956,7 @@ public partial class Main : Script
 
 	// Bloqueia o slot escolhido para o P2 (o GTA nao deve controlar o P1 com ele).
 	// Os slots extras (P3/P4) ficam livres e sao lidos diretamente via XInputGetState.
+	private int manualP2XInputSlot = -999; // -999 = auto
 	private bool TryAutoDetectAndBlockP2Slot()
 	{
 		List<int> connectedXInputSlots = GetConnectedXInputSlots();
@@ -964,12 +965,36 @@ public partial class Main : Script
 			UI.Notify("Auto-detect: no XInput controller found.");
 			return false;
 		}
-		int p2Slot = connectedXInputSlots.Count >= 2 ? connectedXInputSlots[1] : connectedXInputSlots[0];
+		int p2Slot;
+		if (manualP2XInputSlot >= -1 && manualP2XInputSlot <= 3)
+		{
+			p2Slot = manualP2XInputSlot;
+		}
+		else
+		{
+			// Padrao: P1 fica no slot 0 (controle 1), P2 usa slot 1 (controle 2)
+			p2Slot = connectedXInputSlots.Contains(1) ? 1 : (connectedXInputSlots.Count >= 2 ? connectedXInputSlots[1] : connectedXInputSlots[0]);
+		}
 		p2GamepadSlot = p2Slot;
 		SetXInputBlockSlot(p2Slot);
-		UI.Notify("~b~Gamepads conectados:~s~ " + connectedXInputSlots.Count +
-			" | P2 slot " + p2Slot);
+		UI.Notify("~b~XInput slots:~s~ " + string.Join(",", connectedXInputSlots) + " | ~y~P2 slot bloqueado=" + p2Slot + "~s~ (P1 deve ficar no slot 0)");
 		return true;
+	}
+
+	private void SwapP2XInputBlockedSlot()
+	{
+		List<int> slots = GetConnectedXInputSlots();
+		if (slots.Count < 2)
+		{
+			UI.Notify("~y~Precisa de 2 controles XInput conectados para trocar.");
+			return;
+		}
+		int a = slots[0];
+		int b = slots[1];
+		int cur = (manualP2XInputSlot >= -1 && manualP2XInputSlot <= 3) ? manualP2XInputSlot : p2GamepadSlot;
+		manualP2XInputSlot = (cur == a) ? b : a;
+		TryAutoDetectAndBlockP2Slot();
+		UI.Notify("~g~Slot P2 trocado. Teste os controles.");
 	}
 
 	// Le o estado de um slot via XInputGetState (slots extras nao sao bloqueados).
@@ -4391,6 +4416,8 @@ public partial class Main : Script
 		swapMenu.AddItem(keyboardTargetItem);
 		UIMenuItem controlSchemeItem = new UIMenuItem("Aplicar controles: P1=Pad1+Teclado/Mouse, P2=Pad2, P3=Pad3", "Reatribui automaticamente os gamepads por ordem fisica (P1 fica no controle 1 e teclado/mouse).");
 		swapMenu.AddItem(controlSchemeItem);
+		UIMenuItem swapXInputSlotItem = new UIMenuItem("Trocar slot XInput bloqueado do P2", "Se um controle mexe os dois players ou fica sem conexao, troque o slot bloqueado.");
+		swapMenu.AddItem(swapXInputSlotItem);
 		modelTargetItem.OnListChanged += (UIMenuListItem sender, int idx) => { modelTargetPlayer = idx + 1; };
 		keyboardTargetItem.OnListChanged += (UIMenuListItem sender, int idx) =>
 		{
@@ -4418,6 +4445,10 @@ public partial class Main : Script
 				AutoAssignPlayerControllers();
 				AssignExtraGamepads();
 				UI.Notify("~g~Controles aplicados:~s~ P1=Pad1+Teclado/Mouse, P2=Pad2, P3=Pad3");
+			}
+			else if (item == swapXInputSlotItem)
+			{
+				SwapP2XInputBlockedSlot();
 			}
 		};
 		swapMenu.RefreshIndex();

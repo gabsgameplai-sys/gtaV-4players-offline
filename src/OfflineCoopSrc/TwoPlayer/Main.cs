@@ -4180,7 +4180,6 @@ public partial class Main : Script
 				try { p1Arrested = Function.Call<bool>((Hash)0x388A47C51ABDAC8E, Game.Player.Handle, true); } catch { } // IS_PLAYER_BEING_ARRESTED
 				if (!p1Arrested)
 				{
-					try { p1Arrested = Function.Call<bool>((Hash)0xC136205F5C48DB04, ((Entity)p1).Handle); } catch { } // IS_PED_CUFFED
 				}
 
 				if (((Entity)p1).IsDead)

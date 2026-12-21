@@ -4235,11 +4235,7 @@ public partial class Main : Script
 			if ((Entity)(object)spawnedPed != (Entity)null && ((Entity)spawnedPed).Exists())
 			{
 				bool p2Arrested = false;
-				try { p2Arrested = Function.Call<bool>((Hash)0xC136205F5C48DB04, ((Entity)spawnedPed).Handle); } catch { } // IS_PED_CUFFED
-				if (!p2Arrested)
-				{
-					try { p2Arrested = Function.Call<bool>((Hash)0x90A09F3A45FED688, ((Entity)spawnedPed).Handle); } catch { } // IS_PED_BEING_ARRESTED
-				}
+				// P2 e ped comum (nao player index): evitar natives de prisao que podem crashar.
 				if (((Entity)spawnedPed).IsDead)
 				{
 					p2ArrestTime = -1;

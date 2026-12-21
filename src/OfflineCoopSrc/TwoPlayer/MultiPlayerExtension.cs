@@ -522,12 +522,7 @@ public partial class Main
 
 				Ped ped = extraPeds[i];
 				bool arrested = false;
-				try { arrested = Function.Call<bool>((Hash)0xC136205F5C48DB04, ((Entity)ped).Handle); } catch { } // IS_PED_CUFFED
-				if (!arrested)
-				{
-					try { arrested = Function.Call<bool>((Hash)0x90A09F3A45FED688, ((Entity)ped).Handle); } catch { } // IS_PED_BEING_ARRESTED
-				}
-
+				// P3/P4 sao peds (nao player index): evitar native de prisao invalida/crash.
 				if (((Entity)ped).IsDead)
 				{
 					extraArrestTimes[i] = -1;

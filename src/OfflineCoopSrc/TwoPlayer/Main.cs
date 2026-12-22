@@ -885,6 +885,14 @@ public partial class Main : Script
 
 	private void InitXInputBlockMemory()
 	{
+		try
+		{
+			string proto = settings.GetValue("Options", "XInputBlockProtocol", "2");
+			int p;
+			if (int.TryParse(proto, out p) && (p == 2 || p == 3)) xinputBlockProtocol = p;
+		}
+		catch { xinputBlockProtocol = 2; }
+
 		// Tenta abrir o SHM criado pelo XInputBlock4P (104 bytes). Se nao existir, cria.
 		hXInputMapFile = OpenFileMapping(983071u, inherit: false, "GTAXInputBlock");
 		if (hXInputMapFile == IntPtr.Zero)
@@ -907,7 +915,15 @@ public partial class Main : Script
 		}
 	}
 
-	// Protocolo v3 (XInputBlock4P): +8 = bitmap de slots bloqueados (bit0=slot0 ... bit3=slot3)
+	// Escrita de bloqueio XInput.
+	// Compatibilidade:
+	// - XInputBlock.asi antigo (v2): espera +4=2 e +8 = slot unico (-1/0..3)
+	// - XInputBlock4P.asi novo (v3): espera +4=3 e +8 = bitmap de slots bloqueados
+	// Como nao da para detectar o ASI com seguranca aqui, usamos modo compativel por padrao:
+	// bloqueia APENAS o slot do P2 no formato v2 (funciona com o ASI antigo, que e o instalado).
+	// Se XInputBlock4P v3 estiver instalado, o menu "Aplicar controles..." pode ser usado apos trocar
+	// para o modo bitmap (configuravel via INI: XInputBlockProtocol=3).
+	private int xinputBlockProtocol = 2; // 2=slot unico (compativel), 3=bitmap (XInputBlock4P)
 	private void WriteXInputBlockMask(int mask)
 	{
 		if (pXInputSharedMem == IntPtr.Zero) return;
@@ -916,15 +932,28 @@ public partial class Main : Script
 		IntPtr seqPtr = pXInputSharedMem + 16;
 		IntPtr magicPtr = pXInputSharedMem + 0;
 		IntPtr verPtr = pXInputSharedMem + 4;
-		IntPtr maskPtr = pXInputSharedMem + 8;
+		IntPtr dataPtr = pXInputSharedMem + 8; // slot (v2) ou mask (v3)
 		IntPtr hbPtr = pXInputSharedMem + 12;
 		IntPtr playersPtr = pXInputSharedMem + 20;
 		int seq = 0;
 		try { seq = Marshal.ReadInt32(seqPtr); } catch { seq = 0; }
 		Marshal.WriteInt32(seqPtr, seq + 1);
 		Marshal.WriteInt32(magicPtr, 1480739915); // KLBX
-		Marshal.WriteInt32(verPtr, 3); // v3 bitmap protocol (requires XInputBlock4P.asi)
-		Marshal.WriteInt32(maskPtr, mask);
+
+		if (xinputBlockProtocol >= 3)
+		{
+			Marshal.WriteInt32(verPtr, 3); // v3 bitmap protocol (requires XInputBlock4P.asi)
+			Marshal.WriteInt32(dataPtr, mask);
+		}
+		else
+		{
+			// v2 compat: bloqueia somente P2 (um slot). Isso evita quebrar o ASI antigo.
+			int p2Slot = p2GamepadSlot;
+			if (p2Slot < -1 || p2Slot > 3) p2Slot = -1;
+			Marshal.WriteInt32(verPtr, 2);
+			Marshal.WriteInt32(dataPtr, p2Slot);
+		}
+
 		Marshal.WriteInt32(hbPtr, (int)xinputHeartbeat);
 		try { Marshal.WriteInt32(playersPtr, numPlayers); } catch { }
 		Marshal.WriteInt32(seqPtr, seq + 2);
@@ -934,6 +963,8 @@ public partial class Main : Script
 	private void WriteXInputBlockState(int slot)
 	{
 		if (slot < 0 || slot > 3) { WriteXInputBlockMask(0); return; }
+		// atualiza p2GamepadSlot para fallback v2 e tambem suporta v3 bitmap
+		p2GamepadSlot = slot;
 		WriteXInputBlockMask(1 << slot);
 	}
 
@@ -1025,9 +1056,16 @@ public partial class Main : Script
 		int p2Slot, p3Slot, p4Slot;
 		int mask = GetDesiredXInputBlockMask(connectedXInputSlots, out p2Slot, out p3Slot, out p4Slot);
 		p2GamepadSlot = p2Slot;
-		currentXInputBlockedSlot = mask; // bitmap v3 (ou 1 bit no fallback)
+		currentXInputBlockedSlot = mask; // bitmap desejada (v3) / base para fallback v2
 		WriteXInputBlockMask(mask);
-		UI.Notify("~b~XInput:~s~ " + string.Join(",", connectedXInputSlots) + " | ~y~Bloq P2=" + p2Slot + (numPlayers >= 3 ? " P3=" + p3Slot : "") + (numPlayers >= 4 ? " P4=" + p4Slot : "") + "~s~");
+		if (xinputBlockProtocol >= 3)
+		{
+			UI.Notify("~b~XInput:~s~ " + string.Join(",", connectedXInputSlots) + " | ~y~Bloq P2=" + p2Slot + (numPlayers >= 3 ? " P3=" + p3Slot : "") + (numPlayers >= 4 ? " P4=" + p4Slot : "") + "~s~ (v3)");
+		}
+		else
+		{
+			UI.Notify("~b~XInput:~s~ " + string.Join(",", connectedXInputSlots) + " | ~y~Bloq P2=" + p2Slot + "~s~ (compat v2; P3/P4 podem mexer P1 sem XInputBlock4P)");
+		}
 		return true;
 	}
 

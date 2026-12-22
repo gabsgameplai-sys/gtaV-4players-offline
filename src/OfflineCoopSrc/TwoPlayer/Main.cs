@@ -990,6 +990,10 @@ public partial class Main : Script
 	// Bloqueio XInput para 3-4 players.
 	// Com XInputBlock4P (v3) usamos BITMAP (+8): bloqueia P2/P3/P4 e deixa P1 livre.
 	// Com XInputBlock.asi antigo (v2, 1 slot) caimos em fallback: bloqueia so P2.
+	// Modelo customizado (ex.: Bummy convertido para GTA V .yft/.ytd)
+	private string bummyModelName = "bummy";
+	private bool autoApplyBummyOnSpawn = false;
+
 	private int manualP2XInputSlot = -999; // -999 = auto (P2)
 	private int[] manualExtraXInputSlots = new int[MAX_EXTRA] { -999, -999 }; // P3,P4 (-999 auto)
 
@@ -2975,6 +2979,7 @@ public partial class Main : Script
 			pedBlip.Color = (BlipColor)3;
 			pedBlip.Name = "Player 2";
 			UI.Notify("Player 2 Spawned");
+			if (autoApplyBummyOnSpawn) ApplyBummyToAllPlayers();
 			camYaw = ((Entity)spawnedPed).Heading;
 			camPitch = -10f;
 			ShowPedStats();
@@ -3848,6 +3853,7 @@ public partial class Main : Script
 			if (player == 1) return Game.Player.Character;
 			if (player == 2) return spawnedPed;
 			if (player == 3 && extraPeds != null && extraPeds.Length > 0) return extraPeds[0];
+			if (player == 4 && extraPeds != null && extraPeds.Length > 1) return extraPeds[1];
 		}
 		catch
 		{
@@ -3886,7 +3892,7 @@ public partial class Main : Script
 			np.Heading = heading;
 			np.BlockPermanentEvents = true;
 			if (player == 2) spawnedPed = np;
-			else extraPeds[player - 3] = np;
+			else if (player >= 3 && player <= 4 && extraPeds != null && (player - 3) < extraPeds.Length) extraPeds[player - 3] = np;
 			return true;
 		}
 		catch (Exception ex)
@@ -3924,6 +3930,65 @@ public partial class Main : Script
 			UI.Notify("~g~P" + modelTargetPlayer + ": modelo trocado.");
 		else
 			UI.Notify("~r~Falha ao trocar modelo do P" + modelTargetPlayer + ".");
+	}
+
+	// Obtem o hash do modelo customizado configurado (ex.: bummy). Usa natives ja validadas neste mod.
+	private uint GetBummyModelHash(bool notifyIfMissing)
+	{
+		string name = string.IsNullOrWhiteSpace(bummyModelName) ? "bummy" : bummyModelName.Trim();
+		uint hash = (uint)Function.Call<int>(unchecked((Hash)(-3292914402564945716L)), name); // GET_HASH_KEY
+		if (hash == 0)
+		{
+			if (notifyIfMissing) UI.Notify("~r~Nome de modelo invalido:~s~ " + name);
+			return 0;
+		}
+		Function.Call(unchecked((Hash)(-7620891402436058964L)), hash); // REQUEST_MODEL
+		int wait = 0;
+		while (!Function.Call<bool>(unchecked((Hash)(-7447569096790455982L)), hash) && wait < 300)
+		{
+			Script.Yield();
+			wait++;
+		}
+		if (!Function.Call<bool>(unchecked((Hash)(-7447569096790455982L)), hash))
+		{
+			if (notifyIfMissing)
+				UI.Notify("~r~Modelo '" + name + "' nao encontrado.~s~ Instale o .yft convertido no GTA V (veja README).");
+			return 0;
+		}
+		return hash;
+	}
+
+	private bool ApplyBummyToPlayer(int player, uint hash)
+	{
+		if (hash == 0) return false;
+		Ped ped = GetCoopPed(player);
+		if (ped == null || !ped.Exists()) return false;
+		return ApplyCoopModel(player, hash);
+	}
+
+	private void ApplyBummyToTarget()
+	{
+		uint hash = GetBummyModelHash(true);
+		if (hash == 0) return;
+		if (ApplyBummyToPlayer(modelTargetPlayer, hash))
+			UI.Notify("~g~P" + modelTargetPlayer + ": modelo '" + bummyModelName + "' aplicado.");
+		else
+			UI.Notify("~y~P" + modelTargetPlayer + " nao esta spawnado ( aperte ~b~N~s~ primeiro ).");
+	}
+
+	private void ApplyBummyToAllPlayers()
+	{
+		uint hash = GetBummyModelHash(true);
+		if (hash == 0) return;
+		int applied = 0;
+		for (int p = 1; p <= numPlayers; p++)
+		{
+			if (ApplyBummyToPlayer(p, hash)) applied++;
+		}
+		if (applied > 0)
+			UI.Notify("~g~Modelo '" + bummyModelName + "' aplicado em " + applied + " jogador(es).");
+		else
+			UI.Notify("~y~Nenhum jogador spawnado ( aperte ~b~N~s~ primeiro ).");
 	}
 
 	// Gira os modelos: P1 <- P2, P2 <- P3, P3 <- P1.
@@ -4541,6 +4606,10 @@ public partial class Main : Script
 		swapMenu.AddItem(nameModelItem);
 		UIMenuItem rotateModelsItem = new UIMenuItem("Girar peds P1<-P2<-P3<-P1");
 		swapMenu.AddItem(rotateModelsItem);
+		UIMenuItem bummyTargetItem = new UIMenuItem("Aplicar Bummy no jogador alvo", "Aplica o modelo customizado (Bummy) no P1/P2/P3 selecionado em 'Jogador'.");
+		swapMenu.AddItem(bummyTargetItem);
+		UIMenuItem bummyAllItem = new UIMenuItem("Aplicar Bummy em todos (P1-P4)", "Aplica o modelo customizado (Bummy) em todos os jogadores spawnados.");
+		swapMenu.AddItem(bummyAllItem);
 		UIMenuListItem keyboardTargetItem = new UIMenuListItem("Teclado controla", new List<object> { "P1", "P2", "P3" }, keyboardTargetPlayer - 1, "Qual jogador recebe os comandos U/H/Y/J do teclado");
 		swapMenu.AddItem(keyboardTargetItem);
 		UIMenuItem controlSchemeItem = new UIMenuItem("Aplicar controles: P1=Pad1+Teclado/Mouse, P2=Pad2, P3=Pad3/P4", "Reatribui automaticamente os gamepads e recalcula bloqueio XInput (P2/P3/P4 bloqueados, P1 livre).");
@@ -4573,6 +4642,8 @@ public partial class Main : Script
 				}
 			}
 			else if (item == rotateModelsItem) RotateCoopModels();
+			else if (item == bummyTargetItem) ApplyBummyToTarget();
+			else if (item == bummyAllItem) ApplyBummyToAllPlayers();
 			else if (item == controlSchemeItem)
 			{
 				manualP2XInputSlot = -999;
@@ -5798,6 +5869,12 @@ public partial class Main : Script
 		drivingModeToggleItem.Index = settings.GetValue<int>("Menu", "DrivingMode", 0);
 		currentAimMode = (AimMode)settings.GetValue<int>("Menu", "AimMode", 1);
 		lastSelectedModel = settings.GetValue("Menu", "LastModel", "michael");
+		try
+		{
+			bummyModelName = settings.GetValue("CustomModels", "BummyModel", "bummy");
+			autoApplyBummyOnSpawn = settings.GetValue("CustomModels", "AutoApplyBummy", false);
+		}
+		catch { bummyModelName = "bummy"; autoApplyBummyOnSpawn = false; }
 		if (aimModeItem != null)
 		{
 			aimModeItem.Index = (int)currentAimMode;

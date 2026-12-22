@@ -43,3 +43,10 @@ Depois copie `build_out\OfflineCoop.dll` para:
 ## Notas
 - Mod para uso offline.
 - Se houver crash, verifique `ScriptHookV.log` e `ScriptHookVDotNet.log` na pasta do GTA V.
+
+## Modelo customizado Bummy (GTA VI / VODKA -> GTA V)
+- O pacote `Bummy-VODKA` fornece `Bummy-fitted.glb` + `Bummy.character` (formato GTA VI), **nao** `.yft/.ytd` do GTA V.
+- O mod agora tem suporte dedicado: `[CustomModels] BummyModel = bummy` e `AutoApplyBummy` no INI,
+  mais os itens **Aplicar Bummy no jogador alvo** e **Aplicar Bummy em todos (P1-P4)** no menu `Trocar Personagem`.
+- Para funcionar, e necessario converter o GLB para `bummy.yft` + `bummy.ytd` (Blender + Sollumz, retarget do esqueleto) e instalar no GTA V.
+- Guia completo: `docs/BUMMY_GTA5.md` (ou `BUMMY-GTA5.md` no pacote).
